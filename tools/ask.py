@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
-from dotenv import load_dotenv
 
+from dotenv import load_dotenv
 from langchain_chroma import Chroma
 from langchain_huggingface import HuggingFaceEmbeddings
 
@@ -54,9 +54,12 @@ def filter_results(results, abs_thresh: float, rel_delta: float):
     for doc, score in results:
         if score is None:
             continue
-        if score >= abs_thresh and score >= rel_thresh:
-            if doc.metadata.get("source", "unknown") == top_source:
-                good.append((doc, score))
+        if (
+            score >= abs_thresh
+            and score >= rel_thresh
+            and doc.metadata.get("source", "unknown") == top_source
+        ):
+            good.append((doc, score))
 
     # Garantizamos al menos el TOP1
     if not good:
@@ -114,7 +117,7 @@ def main():
         for doc, score in good:
             src, page_str, _ = pretty(doc)
             print(f"- {src} {page_str} (score={score:.3f})")
-        print("")
+        print()
 
 if __name__ == "__main__":
     main()
