@@ -1,25 +1,49 @@
-from pathlib import Path
+import logging
 import shutil
+from pathlib import Path
+
+from langchain_chroma import Chroma
 from langchain_community.document_loaders import PyPDFLoader
+from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_community.embeddings import HuggingFaceEmbeddings
-from langchain_community.vectorstores import Chroma
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("rag.indexer")
 
 PDF_DIR = Path("data/pdfs")
 CHROMA_DIR = Path("chroma_db")
+COLLECTION_NAME = "novaworks_docs"
+EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
-def load_pdfs():
+
+def load_pdfs() -> list:
     docs = []
     for pdf in sorted(PDF_DIR.glob("*.pdf")):
         loader = PyPDFLoader(str(pdf))
         pages = loader.load()
-        # Añadimos metadatos útiles
-        for p in pages:
-            p.metadata["source"] = pdf.name
+        for page in pages:
+            page.metadata["source"] = pdf.name
         docs.extend(pages)
     return docs
 
-def main():
+
+def clear_chroma_dir(chroma_dir: Path) -> None:
+    """Limpia el contenido del directorio de Chroma sin borrar el punto de montaje."""
+    if not chroma_dir.exists():
+        chroma_dir.mkdir(parents=True, exist_ok=True)
+        return
+
+    for item in chroma_dir.iterdir():
+        if item.is_dir():
+            shutil.rmtree(item)
+        else:
+            item.unlink()
+
+
+def main() -> None:
     if not PDF_DIR.exists():
         raise SystemExit("No existe data/pdfs")
 
@@ -34,22 +58,21 @@ def main():
     )
     chunks = splitter.split_documents(docs)
 
-    # Embeddings locales (sin API keys)
-    embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
+    logger.info("Limpiando índice previo en %s...", CHROMA_DIR)
+    clear_chroma_dir(CHROMA_DIR)
 
-    # Si quieres regenerar desde cero, borra la carpeta antes:
-    # shutil.rmtree(CHROMA_DIR, ignore_errors=True)
+    logger.info("Generando embeddings con %s...", EMBEDDING_MODEL)
+    embeddings = HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL)
 
-    vectordb = Chroma.from_documents(
+    Chroma.from_documents(
         documents=chunks,
         embedding=embeddings,
         persist_directory=str(CHROMA_DIR),
-        collection_name="novaworks_docs",
+        collection_name=COLLECTION_NAME,
     )
-    vectordb.persist()
 
-    print(f"OK: Index creado en {CHROMA_DIR.resolve()}")
-    print(f"Docs: {len(docs)} | Chunks: {len(chunks)}")
+    logger.info("Índice creado en %s (Docs: %d | Chunks: %d)", CHROMA_DIR.resolve(), len(docs), len(chunks))
+
 
 if __name__ == "__main__":
     main()
