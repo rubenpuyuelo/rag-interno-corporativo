@@ -1,10 +1,12 @@
 import logging
 import os
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
 
 import requests
+from chromadb.errors import ChromaError
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from langchain_chroma import Chroma
@@ -73,9 +75,12 @@ def filter_same_source_as_top1(results, abs_thresh: float, rel_delta: float) -> 
     for doc, score in results:
         if score is None:
             continue
-        if score >= abs_thresh and score >= rel_thresh:
-            if doc.metadata.get("source", "unknown") == top_source:
-                good.append((doc, score))
+        if (
+            score >= abs_thresh
+            and score >= rel_thresh
+            and doc.metadata.get("source", "unknown") == top_source
+        ):
+            good.append((doc, score))
     if not good:
         good = [(top_doc, top_score)]
     return good
@@ -200,7 +205,7 @@ def ready():
         sample = _db.get(limit=1)
         if not sample.get("ids"):
             return {"ready": False, "reason": "chroma_empty"}
-    except Exception as exc:
+    except (ChromaError, sqlite3.Error, OSError, RuntimeError, ValueError) as exc:
         logger.error("Fallo validando ChromaDB en /ready: %s", exc)
         return {"ready": False, "reason": "chroma_unavailable"}
 
