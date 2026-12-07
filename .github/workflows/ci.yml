@@ -73,7 +73,7 @@ jobs:
           docker compose exec -T ollama ollama pull phi3:mini
 
       - name: Build vector index
-        run: docker compose run --rm --no-build api python src/build_index.py
+        run: docker compose run --rm api python src/build_index.py
 
       - name: Start API and UI
         run: docker compose up -d --no-build api ui
