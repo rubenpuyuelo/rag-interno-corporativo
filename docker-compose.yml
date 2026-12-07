@@ -1,26 +1,34 @@
 services:
   ollama:
-    image: ollama/ollama:latest
-    ports:
-      - "11435:11434"
+    image: ollama/ollama:0.6.5
+    restart: unless-stopped
+    # Ollama solo es accesible internamente por la red de Compose.
+    # Descomentar únicamente para depuración local desde el host:
+    # ports:
+    #   - "127.0.0.1:11435:11434"
     volumes:
       - ollama_data:/root/.ollama
     healthcheck:
       test: ["CMD", "sh", "-c", "ollama list >/dev/null 2>&1"]
-      interval: 10s
+      interval: 15s
       timeout: 5s
-      retries: 30
+      retries: 20
 
   api:
+    image: rag-interno-api:local
     build:
       context: .
       dockerfile: Dockerfile.api
+    restart: unless-stopped
     environment:
-      - RELEVANCE_THRESHOLD=0.24
-      - TOP_K=4
-      - RELATIVE_DELTA=0.02
-      - OLLAMA_MODEL=phi3:mini
-      - OLLAMA_URL=http://ollama:11434
+      - USE_LLM=${USE_LLM:-true}
+      - RELEVANCE_THRESHOLD=${RELEVANCE_THRESHOLD:-0.24}
+      - MIN_TOP1_SCORE=${MIN_TOP1_SCORE:-0.26}
+      - TOP_K=${TOP_K:-4}
+      - RELATIVE_DELTA=${RELATIVE_DELTA:-0.02}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-phi3:mini}
+      - OLLAMA_URL=${OLLAMA_URL:-http://ollama:11434}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
     volumes:
       - chroma_data:/app/chroma_db
       - ./data/pdfs:/app/data/pdfs:ro
@@ -30,22 +38,33 @@ services:
     ports:
       - "8000:8000"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request, json; data=json.load(urllib.request.urlopen('http://localhost:8000/ready')); import sys; sys.exit(0 if data.get('ready') is True else 1)"]
-      interval: 10s
+      test: ["CMD", "python", "-c", "import urllib.request, json, sys; data = json.load(urllib.request.urlopen('http://localhost:8000/ready', timeout=4)); sys.exit(0 if data.get('ready') is True else 1)"]
+      interval: 30s
       timeout: 5s
-      retries: 20
+      retries: 10
+      start_period: 30s
 
   ui:
+    image: rag-interno-ui:local
     build:
       context: .
       dockerfile: Dockerfile.ui
+    restart: unless-stopped
     environment:
-      - API_URL=http://api:8000
+      - API_URL=${API_URL:-http://api:8000}
+      - API_TIMEOUT=${API_TIMEOUT:-125}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
     depends_on:
       api:
         condition: service_healthy
     ports:
       - "8502:8501"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request, sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8501/_stcore/health', timeout=4).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
 volumes:
   chroma_data:

@@ -1,10 +1,10 @@
 import os
 import subprocess
 from pathlib import Path
-from dotenv import load_dotenv
 
-from langchain_community.embeddings import HuggingFaceEmbeddings
-from langchain_community.vectorstores import Chroma
+from dotenv import load_dotenv
+from langchain_chroma import Chroma
+from langchain_huggingface import HuggingFaceEmbeddings
 
 CHROMA_DIR = Path("chroma_db")
 
@@ -38,9 +38,12 @@ def filter_same_source_as_top1(results, abs_thresh: float, rel_delta: float):
     for doc, score in results:
         if score is None:
             continue
-        if score >= abs_thresh and score >= rel_thresh:
-            if doc.metadata.get("source", "unknown") == top_source:
-                good.append((doc, score))
+        if (
+            score >= abs_thresh
+            and score >= rel_thresh
+            and doc.metadata.get("source", "unknown") == top_source
+        ):
+            good.append((doc, score))
     if not good:
         good = [(top_doc, top_score)]
     return good
@@ -117,7 +120,7 @@ Respuesta:
         print("\nCitas:")
         for c in cites:
             print(f"- [{c['id']}] {c['source']} {c['page']} (score={c['score']:.3f})")
-        print("")
+        print()
 
 if __name__ == "__main__":
     main()

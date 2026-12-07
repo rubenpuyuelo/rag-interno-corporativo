@@ -5,9 +5,40 @@ on:
     branches: ["main"]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  docker-smoke:
+  lint:
+    name: Lint (Python & Dockerfiles)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Ruff (Python lint)
+        uses: astral-sh/ruff-action@v3
+        with:
+          version: "0.17.6"
+
+      - name: Hadolint (Dockerfiles lint)
+        run: |
+          for df in Dockerfile Dockerfile.api Dockerfile.ui; do
+            echo "Linting $df..."
+            docker run --rm -i hadolint/hadolint:v2.12.0 < "$df"
+          done
+
+  docker-smoke:
+    name: Build & E2E Smoke Tests
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
@@ -16,35 +47,64 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build images
-        run: docker compose build
+      - name: Build API image (cached)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.api
+          tags: rag-interno-api:local
+          load: true
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
 
-      - name: Start ollama
+      - name: Build UI image (cached)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.ui
+          tags: rag-interno-ui:local
+          load: true
+          cache-from: type=gha,scope=ui
+          cache-to: type=gha,mode=max,scope=ui
+
+      - name: Start Ollama & pull model
         run: |
-          docker compose up -d ollama
+          docker compose up -d --wait ollama
           docker compose exec -T ollama ollama pull phi3:mini
 
-      - name: Build index
+      - name: Build vector index
         run: docker compose run --rm api python src/build_index.py
 
-      - name: Start api
-        run: docker compose up -d api
+      - name: Start API and UI
+        run: docker compose up -d --no-build api ui
 
-        
-      - name: Debug /ready
-        run: |
-          curl -s http://127.0.0.1:8000/health || true
-          curl -s http://127.0.0.1:8000/ready || true
-      - name: Smoke tests
+      - name: Verify API health & run E2E smoke tests
         run: ./scripts/smoke.sh
+
+      - name: Verify UI health endpoint
+        run: |
+          UI_READY=0
+          for _ in {1..30}; do
+            if curl -fsS http://127.0.0.1:8502/_stcore/health >/dev/null 2>&1; then
+              UI_READY=1
+              echo "UI healthcheck OK."
+              break
+            fi
+            sleep 2
+          done
+          if [ "$UI_READY" -ne 1 ]; then
+            echo "ERROR: Timed out waiting for UI /_stcore/health" >&2
+            exit 1
+          fi
 
       - name: Logs on failure
         if: failure()
         run: |
           docker compose ps
           docker compose logs --tail=200 api || true
+          docker compose logs --tail=200 ui || true
           docker compose logs --tail=200 ollama || true
 
       - name: Shutdown
         if: always()
-        run: docker compose down
+        run: docker compose down -v

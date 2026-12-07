@@ -1,9 +1,9 @@
 import os
 from pathlib import Path
-from dotenv import load_dotenv
 
-from langchain_community.embeddings import HuggingFaceEmbeddings
-from langchain_community.vectorstores import Chroma
+from dotenv import load_dotenv
+from langchain_chroma import Chroma
+from langchain_huggingface import HuggingFaceEmbeddings
 
 CHROMA_DIR = Path("chroma_db")
 
@@ -54,9 +54,12 @@ def filter_results(results, abs_thresh: float, rel_delta: float):
     for doc, score in results:
         if score is None:
             continue
-        if score >= abs_thresh and score >= rel_thresh:
-            if doc.metadata.get("source", "unknown") == top_source:
-                good.append((doc, score))
+        if (
+            score >= abs_thresh
+            and score >= rel_thresh
+            and doc.metadata.get("source", "unknown") == top_source
+        ):
+            good.append((doc, score))
 
     # Garantizamos al menos el TOP1
     if not good:
@@ -103,8 +106,8 @@ def main():
             continue
 
         # respuesta corta basada en el mejor doc
-        best_doc, best_score = good[0]
-        src, page_str, text = pretty(best_doc)
+        best_doc, _ = good[0]
+        _, _, text = pretty(best_doc)
         answer_short = extract_bullets(text)
 
         print("\nRespuesta (corta, basada en evidencia):")
@@ -114,7 +117,7 @@ def main():
         for doc, score in good:
             src, page_str, _ = pretty(doc)
             print(f"- {src} {page_str} (score={score:.3f})")
-        print("")
+        print()
 
 if __name__ == "__main__":
     main()

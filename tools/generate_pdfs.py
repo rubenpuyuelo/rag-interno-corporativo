@@ -1,4 +1,5 @@
 from pathlib import Path
+
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
@@ -75,7 +76,7 @@ docs = [
 
 def write_pdf(path: Path, lines: list[str]):
     c = canvas.Canvas(str(path), pagesize=A4)
-    width, height = A4
+    _, height = A4
     y = height - 60
     for line in lines:
         c.drawString(60, y, line)
