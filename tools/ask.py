@@ -2,8 +2,8 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-from langchain_community.embeddings import HuggingFaceEmbeddings
-from langchain_community.vectorstores import Chroma
+from langchain_chroma import Chroma
+from langchain_huggingface import HuggingFaceEmbeddings
 
 CHROMA_DIR = Path("chroma_db")
 
@@ -103,8 +103,8 @@ def main():
             continue
 
         # respuesta corta basada en el mejor doc
-        best_doc, best_score = good[0]
-        src, page_str, text = pretty(best_doc)
+        best_doc, _ = good[0]
+        _, _, text = pretty(best_doc)
         answer_short = extract_bullets(text)
 
         print("\nRespuesta (corta, basada en evidencia):")
