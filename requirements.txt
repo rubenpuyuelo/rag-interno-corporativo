@@ -1,4 +1,6 @@
-# Dependencias completas para desarrollo local y herramientas CLI (tools/)
+# Dependencias completas para desarrollo local, tests y herramientas CLI (tools/)
 -r requirements-api.txt
 -r requirements-ui.txt
 reportlab>=4.2.0
+pytest>=8.0.0
+httpx>=0.27.0
