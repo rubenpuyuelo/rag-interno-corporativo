@@ -13,8 +13,8 @@ RUN pip install --no-cache-dir -r /app/requirements-api.txt
 COPY --chown=appuser:appuser src /app/src
 COPY --chown=appuser:appuser data /app/data
 
-# Chroma persistirá aquí (montado como volumen con permisos para appuser)
-RUN mkdir -p /app/chroma_db && chown -R appuser:appuser /app
+# Chroma y caché de Hugging Face persistirán aquí (montados como volúmenes con permisos para appuser)
+RUN mkdir -p /app/chroma_db /app/hf_cache && chown -R appuser:appuser /app
 
 USER appuser
 

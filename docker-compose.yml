@@ -22,15 +22,21 @@ services:
     restart: unless-stopped
     environment:
       - USE_LLM=${USE_LLM:-true}
-      - RELEVANCE_THRESHOLD=${RELEVANCE_THRESHOLD:-0.24}
-      - MIN_TOP1_SCORE=${MIN_TOP1_SCORE:-0.26}
+      - EMBEDDING_MODEL=${EMBEDDING_MODEL:-intfloat/multilingual-e5-small}
+      - RELEVANCE_THRESHOLD=${RELEVANCE_THRESHOLD:-0.82}
+      - MIN_TOP1_SCORE=${MIN_TOP1_SCORE:-0.85}
       - TOP_K=${TOP_K:-4}
-      - RELATIVE_DELTA=${RELATIVE_DELTA:-0.02}
+      - RELATIVE_DELTA=${RELATIVE_DELTA:-0.05}
+      - RETRIEVAL_CANDIDATES=${RETRIEVAL_CANDIDATES:-12}
+      - RRF_K=${RRF_K:-60}
       - OLLAMA_MODEL=${OLLAMA_MODEL:-phi3:mini}
       - OLLAMA_URL=${OLLAMA_URL:-http://ollama:11434}
+      - OLLAMA_TEMPERATURE=${OLLAMA_TEMPERATURE:-0.0}
+      - HF_HOME=/app/hf_cache
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
     volumes:
       - chroma_data:/app/chroma_db
+      - hf_cache:/app/hf_cache
       - ./data/pdfs:/app/data/pdfs:ro
     depends_on:
       ollama:
@@ -68,4 +74,5 @@ services:
 
 volumes:
   chroma_data:
+  hf_cache:
   ollama_data:

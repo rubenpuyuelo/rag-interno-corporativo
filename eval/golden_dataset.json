@@ -1,0 +1,162 @@
+[
+  {
+    "id": "direct_01",
+    "category": "direct_es",
+    "question": "¿Cuántos días laborables de vacaciones tengo al año?",
+    "expected_sources": ["politica_vacaciones.pdf"],
+    "expected_keywords": ["23 dias", "laborables"],
+    "should_abstain": false
+  },
+  {
+    "id": "direct_02",
+    "category": "direct_es",
+    "question": "¿Cuántos días de permiso retribuido corresponden por mudanza?",
+    "expected_sources": ["politica_vacaciones.pdf"],
+    "expected_keywords": ["1 dia", "mudanza"],
+    "should_abstain": false
+  },
+  {
+    "id": "direct_03",
+    "category": "direct_es",
+    "question": "¿Cuál es el punto de reunión en caso de evacuación o incendio?",
+    "expected_sources": ["manual_prl.pdf"],
+    "expected_keywords": ["parking norte"],
+    "should_abstain": false
+  },
+  {
+    "id": "direct_04",
+    "category": "direct_es",
+    "question": "¿En cuánto tiempo debo notificar un incidente de seguridad al SOC?",
+    "expected_sources": ["protocolo_seguridad_it.pdf"],
+    "expected_keywords": ["1 hora", "SOC"],
+    "should_abstain": false
+  },
+  {
+    "id": "direct_05",
+    "category": "direct_es",
+    "question": "¿Cuál es el límite económico máximo para aceptar un regalo corporativo?",
+    "expected_sources": ["codigo_conducta.pdf"],
+    "expected_keywords": ["50 EUR"],
+    "should_abstain": false
+  },
+  {
+    "id": "direct_06",
+    "category": "direct_es",
+    "question": "¿Cuál es el tope de hotel por noche en viajes por España y Europa?",
+    "expected_sources": ["politica_teletrabajo_gastos.pdf"],
+    "expected_keywords": ["140 EUR", "180 EUR"],
+    "should_abstain": false
+  },
+  {
+    "id": "direct_07",
+    "category": "direct_es",
+    "question": "¿Cada cuántos meses se renuevan los portátiles corporativos?",
+    "expected_sources": ["onboarding_soporte_it.pdf"],
+    "expected_keywords": ["36 meses"],
+    "should_abstain": false
+  },
+  {
+    "id": "acronym_01",
+    "category": "acronym_exact",
+    "question": "¿Cuál es el tiempo de respuesta y resolución de un SLA-P1?",
+    "expected_sources": ["onboarding_soporte_it.pdf"],
+    "expected_keywords": ["SLA-P1", "15 minutos", "4 horas"],
+    "should_abstain": false
+  },
+  {
+    "id": "acronym_02",
+    "category": "acronym_exact",
+    "question": "¿Qué verifica el protocolo PRL-04 y cuándo es obligatorio completarlo?",
+    "expected_sources": ["manual_prl.pdf"],
+    "expected_keywords": ["PRL-04", "2 dias"],
+    "should_abstain": false
+  },
+  {
+    "id": "acronym_03",
+    "category": "acronym_exact",
+    "question": "¿Es obligatorio usar VPN-CORP y MFA en redes Wi-Fi públicas?",
+    "expected_sources": ["protocolo_seguridad_it.pdf"],
+    "expected_keywords": ["VPN-CORP", "MFA"],
+    "should_abstain": false
+  },
+  {
+    "id": "acronym_04",
+    "category": "acronym_exact",
+    "question": "¿Cuántos días se retienen los logs del SIEM bajo el cumplimiento ISO-27001?",
+    "expected_sources": ["protocolo_seguridad_it.pdf"],
+    "expected_keywords": ["ISO-27001", "365 dias"],
+    "should_abstain": false
+  },
+  {
+    "id": "acronym_05",
+    "category": "acronym_exact",
+    "question": "¿Qué día límite tengo para subir tickets en el portal EXP-NW-01?",
+    "expected_sources": ["politica_teletrabajo_gastos.pdf"],
+    "expected_keywords": ["EXP-NW-01", "dia 5"],
+    "should_abstain": false
+  },
+  {
+    "id": "multi_01",
+    "category": "multi_doc",
+    "question": "Si quiero teletrabajar desde un país fuera del EEE, ¿qué plazo pide RRHH y qué autorización y medidas técnicas exige Seguridad IT?",
+    "expected_sources": ["politica_teletrabajo_gastos.pdf", "protocolo_seguridad_it.pdf"],
+    "expected_keywords": ["20 dias", "CISO", "10 dias", "VPN-CORP"],
+    "should_abstain": false
+  },
+  {
+    "id": "multi_02",
+    "category": "multi_doc",
+    "question": "Para tener 3 días de teletrabajo a la semana, ¿qué requisito de PRL-04 debo cumplir y qué ayuda económica hay para equipamiento ergonómico?",
+    "expected_sources": ["politica_teletrabajo_gastos.pdf", "manual_prl.pdf"],
+    "expected_keywords": ["PRL-04", "300 EUR"],
+    "should_abstain": false
+  },
+  {
+    "id": "multi_03",
+    "category": "multi_doc",
+    "question": "Si invito a comer a un cliente en un viaje de trabajo, ¿cómo se liquida el gasto en EXP-NW-01 y qué límite ético aplica el Código de Conducta?",
+    "expected_sources": ["politica_teletrabajo_gastos.pdf", "codigo_conducta.pdf"],
+    "expected_keywords": ["EXP-NW-01", "50 EUR"],
+    "should_abstain": false
+  },
+  {
+    "id": "multi_04",
+    "category": "multi_doc",
+    "question": "Durante el onboarding en los primeros días, ¿qué pasos obligatorios de MFA y cursos ISO-27001 debo completar y cómo debo reportar un phishing al SOC?",
+    "expected_sources": ["onboarding_soporte_it.pdf", "protocolo_seguridad_it.pdf"],
+    "expected_keywords": ["24 horas", "15 dias", "1 hora", "SOC"],
+    "should_abstain": false
+  },
+  {
+    "id": "ood_01",
+    "category": "out_of_domain",
+    "question": "¿Cuál es el menú del comedor de la oficina los miércoles?",
+    "expected_sources": [],
+    "expected_keywords": [],
+    "should_abstain": true
+  },
+  {
+    "id": "ood_02",
+    "category": "out_of_domain",
+    "question": "¿Cuál es el presupuesto mensual de leasing de coche de empresa para directivos?",
+    "expected_sources": [],
+    "expected_keywords": [],
+    "should_abstain": true
+  },
+  {
+    "id": "ood_03",
+    "category": "out_of_domain",
+    "question": "¿Qué descuento corporativo ofrece NovaWorks en gimnasios y seguro dental privado?",
+    "expected_sources": [],
+    "expected_keywords": [],
+    "should_abstain": true
+  },
+  {
+    "id": "ood_04",
+    "category": "out_of_domain",
+    "question": "¿Cuál es el horario de apertura de la sede de NovaWorks en Tokio?",
+    "expected_sources": [],
+    "expected_keywords": [],
+    "should_abstain": true
+  }
+]

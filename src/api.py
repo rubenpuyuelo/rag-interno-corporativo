@@ -10,8 +10,21 @@ from chromadb.errors import ChromaError
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from langchain_chroma import Chroma
-from langchain_huggingface import HuggingFaceEmbeddings
 from pydantic import BaseModel
+
+from src.retrieval import (
+    CHROMA_COLLECTION_METADATA,
+    COLLECTION_NAME,
+    DEFAULT_EMBEDDING_MODEL,
+    DEFAULT_MIN_TOP1_SCORE,
+    DEFAULT_RELATIVE_DELTA,
+    DEFAULT_RELEVANCE_THRESHOLD,
+    DEFAULT_RETRIEVAL_CANDIDATES,
+    DEFAULT_RRF_K,
+    FusedCandidate,
+    HybridRetriever,
+    build_embeddings,
+)
 
 load_dotenv()
 
@@ -22,8 +35,7 @@ logging.basicConfig(
 logger = logging.getLogger("rag.api")
 
 CHROMA_DIR = Path("chroma_db")
-COLLECTION_NAME = "novaworks_docs"
-EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL)
 
 SYSTEM_PROMPT = """Eres un asistente interno de una empresa.
 Responde SOLO usando el CONTEXTO proporcionado.
@@ -62,37 +74,14 @@ def pretty(doc) -> tuple[str, str, str]:
     return src, page_str, text
 
 
-def filter_same_source_as_top1(results, abs_thresh: float, rel_delta: float) -> list:
-    if not results:
-        return []
-    top_doc, top_score = results[0]
-    if top_score is None or top_score < abs_thresh:
-        return []
-    top_source = top_doc.metadata.get("source", "unknown")
-    rel_thresh = top_score - rel_delta
-
-    good = []
-    for doc, score in results:
-        if score is None:
-            continue
-        if (
-            score >= abs_thresh
-            and score >= rel_thresh
-            and doc.metadata.get("source", "unknown") == top_source
-        ):
-            good.append((doc, score))
-    if not good:
-        good = [(top_doc, top_score)]
-    return good
-
-
-def build_context(good) -> tuple[str, list[Citation]]:
+def build_context(candidates: list[FusedCandidate]) -> tuple[str, list[Citation]]:
     blocks = []
     cites = []
-    for idx, (doc, score) in enumerate(good, start=1):
-        src, page_str, text = pretty(doc)
+    for idx, cand in enumerate(candidates, start=1):
+        src, page_str, text = pretty(cand.doc)
+        score_val = cand.dense_score if cand.dense_score is not None else cand.rrf_score
         blocks.append(f"[{idx}] ({src} {page_str}) {text}")
-        cites.append(Citation(id=idx, source=src, page=page_str, score=float(score)))
+        cites.append(Citation(id=idx, source=src, page=page_str, score=float(score_val)))
     return "\n\n".join(blocks), cites
 
 
@@ -106,10 +95,28 @@ def get_ollama_url() -> str:
     return os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 
 
-def ollama_chat(model: str, prompt: str) -> str:
-    """Llama a Ollama por HTTP con manejo controlado de errores."""
-    url = f"{get_ollama_url()}/api/generate"
-    payload = {"model": model, "prompt": prompt, "stream": False}
+def ollama_chat(
+    model: str,
+    user_message: str,
+    system_prompt: str = SYSTEM_PROMPT,
+    temperature: float | None = None,
+) -> str:
+    """Llama a Ollama vía POST /api/chat con roles system/user y temperatura determinista."""
+    url = f"{get_ollama_url()}/api/chat"
+    temp = (
+        float(os.getenv("OLLAMA_TEMPERATURE", "0.0"))
+        if temperature is None
+        else float(temperature)
+    )
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_message},
+        ],
+        "stream": False,
+        "options": {"temperature": temp},
+    }
     try:
         resp = requests.post(url, json=payload, timeout=120)
         resp.raise_for_status()
@@ -133,7 +140,10 @@ def ollama_chat(model: str, prompt: str) -> str:
             detail="Respuesta inválida del servicio LLM.",
         ) from exc
 
-    return data.get("response", "").strip()
+    message = data.get("message")
+    if isinstance(message, dict):
+        return str(message.get("content", "")).strip()
+    return str(data.get("response", "")).strip()
 
 
 def is_chroma_empty(chroma_dir: Path) -> bool:
@@ -172,25 +182,39 @@ def check_ollama_model_ready(model: str) -> tuple[bool, str]:
 
 # ---------- Inicialización (se hace 1 vez al arrancar) ----------
 USE_LLM = os.getenv("USE_LLM", "true").lower() in ("1", "true", "yes", "y")
-ABS_THRESH = float(os.getenv("RELEVANCE_THRESHOLD", "0.24"))
+ABS_THRESH = float(os.getenv("RELEVANCE_THRESHOLD", str(DEFAULT_RELEVANCE_THRESHOLD)))
 TOP_K = int(os.getenv("TOP_K", "4"))
-REL_DELTA = float(os.getenv("RELATIVE_DELTA", "0.02"))
+REL_DELTA = float(os.getenv("RELATIVE_DELTA", str(DEFAULT_RELATIVE_DELTA)))
+RETRIEVAL_CANDIDATES = int(os.getenv("RETRIEVAL_CANDIDATES", str(DEFAULT_RETRIEVAL_CANDIDATES)))
+RRF_K = int(os.getenv("RRF_K", str(DEFAULT_RRF_K)))
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "phi3:mini")
 
 if is_chroma_empty(CHROMA_DIR):
     logger.info("Índice Chroma vacío o inexistente en %s. Ejecutando auto-indexación...", CHROMA_DIR)
     subprocess.check_call([sys.executable, "src/build_index.py"])
 
-_embeddings = HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL)
+_embeddings = build_embeddings(EMBEDDING_MODEL)
 _db = Chroma(
     persist_directory=str(CHROMA_DIR),
     embedding_function=_embeddings,
     collection_name=COLLECTION_NAME,
+    collection_metadata=CHROMA_COLLECTION_METADATA,
 )
-logger.info("API inicializada (USE_LLM=%s, OLLAMA_MODEL=%s, TOP_K=%d)", USE_LLM, OLLAMA_MODEL, TOP_K)
+_retriever = HybridRetriever(
+    db=_db,
+    rrf_k=RRF_K,
+    retrieval_candidates=RETRIEVAL_CANDIDATES,
+)
+logger.info(
+    "API inicializada (USE_LLM=%s, EMBEDDING_MODEL=%s, OLLAMA_MODEL=%s, TOP_K=%d)",
+    USE_LLM,
+    EMBEDDING_MODEL,
+    OLLAMA_MODEL,
+    TOP_K,
+)
 
 # ---------- FastAPI ----------
-app = FastAPI(title="RAG Interno Corporativo", version="0.1.0")
+app = FastAPI(title="RAG Interno Corporativo", version="0.2.0")
 
 
 @app.get("/health")
@@ -224,42 +248,33 @@ def preguntar(payload: AskRequest):
     if not q:
         return AskResponse(answer="NO ENCONTRADO", citations=[])
 
-    results = _db.similarity_search_with_relevance_scores(q, k=TOP_K)
-    if not results:
+    min_top1 = float(os.getenv("MIN_TOP1_SCORE", str(DEFAULT_MIN_TOP1_SCORE)))
+    retrieval = _retriever.retrieve(
+        query=q,
+        top_k=TOP_K,
+        min_top1_score=min_top1,
+        relevance_threshold=ABS_THRESH,
+        relative_delta=REL_DELTA,
+    )
+
+    if retrieval.abstained or not retrieval.chunks:
+        logger.info(
+            "Pregunta descartada por score denso insuficiente (max_dense=%.3f < %.3f)",
+            retrieval.max_dense_score,
+            min_top1,
+        )
         return AskResponse(answer="NO ENCONTRADO", citations=[])
 
-    # Guardrail 1: score mínimo del TOP1 (evita llamar al LLM con evidencias débiles)
-    min_top1 = float(os.getenv("MIN_TOP1_SCORE", "0.26"))
-    _, top1_score = results[0]
-    if top1_score is None or top1_score < min_top1:
-        logger.info("Pregunta descartada por score insuficiente (top1=%.3f < %.3f)", top1_score or 0.0, min_top1)
-        return AskResponse(answer="NO ENCONTRADO", citations=[])
-
-    # Guardrail 2: consolidación por documento fuente
-    good = filter_same_source_as_top1(results, abs_thresh=ABS_THRESH, rel_delta=REL_DELTA)
-    if not good:
-        return AskResponse(answer="NO ENCONTRADO", citations=[])
-
-    context, cites = build_context(good)
+    context, cites = build_context(retrieval.chunks)
 
     # Modo extractivo (Cloud ligero / sin LLM)
     if not USE_LLM:
-        best_doc, _ = good[0]
-        answer = extractive_answer_from_doc(best_doc)
+        answer = extractive_answer_from_doc(retrieval.chunks[0].doc)
         return AskResponse(answer=answer, citations=cites)
 
-    # Modo generativo local con Ollama
-    prompt = f"""{SYSTEM_PROMPT}
-
-PREGUNTA:
-{q}
-
-CONTEXTO:
-{context}
-
-Respuesta:
-"""
-    answer = ollama_chat(OLLAMA_MODEL, prompt).strip()
+    # Modo generativo local con Ollama (/api/chat)
+    user_message = f"PREGUNTA:\n{q}\n\nCONTEXTO:\n{context}\n\nRespuesta:"
+    answer = ollama_chat(OLLAMA_MODEL, user_message=user_message, system_prompt=SYSTEM_PROMPT).strip()
 
     if answer.startswith("NO ENCONTRADO"):
         return AskResponse(answer="NO ENCONTRADO", citations=[])

@@ -1,11 +1,26 @@
 import logging
+import os
 import shutil
+import sys
 from pathlib import Path
 
+from dotenv import load_dotenv
 from langchain_chroma import Chroma
 from langchain_community.document_loaders import PyPDFLoader
-from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+REPO_ROOT = str(Path(__file__).resolve().parents[1])
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
+from src.retrieval import (
+    CHROMA_COLLECTION_METADATA,
+    COLLECTION_NAME,
+    DEFAULT_EMBEDDING_MODEL,
+    build_embeddings,
+)
+
+load_dotenv()
 
 logging.basicConfig(
     level=logging.INFO,
@@ -15,8 +30,7 @@ logger = logging.getLogger("rag.indexer")
 
 PDF_DIR = Path("data/pdfs")
 CHROMA_DIR = Path("chroma_db")
-COLLECTION_NAME = "novaworks_docs"
-EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL)
 
 
 def load_pdfs() -> list:
@@ -61,14 +75,15 @@ def main() -> None:
     logger.info("Limpiando índice previo en %s...", CHROMA_DIR)
     clear_chroma_dir(CHROMA_DIR)
 
-    logger.info("Generando embeddings con %s...", EMBEDDING_MODEL)
-    embeddings = HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL)
+    logger.info("Generando embeddings con %s (espacio=cosine)...", EMBEDDING_MODEL)
+    embeddings = build_embeddings(EMBEDDING_MODEL)
 
     Chroma.from_documents(
         documents=chunks,
         embedding=embeddings,
         persist_directory=str(CHROMA_DIR),
         collection_name=COLLECTION_NAME,
+        collection_metadata=CHROMA_COLLECTION_METADATA,
     )
 
     logger.info("Índice creado en %s (Docs: %d | Chunks: %d)", CHROMA_DIR.resolve(), len(docs), len(chunks))
